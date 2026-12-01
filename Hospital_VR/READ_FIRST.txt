@@ -1,0 +1,29 @@
+VR REGISTRATION UPDATE
+In VR, approach the front of reception to open registration automatically. Close the form to dismiss it, then leave and return to reopen an incomplete registration.
+Select a field with the controller trigger. Enter your name, age and 10-digit phone number using the panel keyboard. Use Next to move between fields, Review details to return, then Register patient. Registration works while narration plays.
+
+CHIRAYU HOSPITAL — COMPLETE UPDATED PROJECT v7
+Table-only 3D brain report update, 9 November 2026.
+
+Doctor dialogue now prefers a known male English system voice at natural pitch, including Natural voices when the browser provides them. This is free and requires no API key or paid plan. Available voices depend on the browser/operating system: a different natural male voice cannot be guaranteed on Quest. The existing bundled male-style recordings remain the fallback if no male voice exists, startup fails, or synthesis errors. No new paid voice recordings were generated.
+
+View 3D Report displays the brain only on the MRI-room report table. There is no control-room brain preview. Approach the table for anatomy selection and scanning-frame interaction. Rotation and zoom controls remain available. Closing the report removes the model. Free doctor voice and rendering improvements are retained.
+
+Includes all prior VR-only UI changes, waiting sofas, hospital models, brain/MRI assets and audio.
+
+PC: Extract the whole ZIP, install Node.js 20 or newer, open Hospital_VR, then double-click START_WINDOWS.bat. The launcher chooses a free port if 3000 is occupied. Keep its window open.
+Alternative: open a terminal in Hospital_VR and run npm run dev. Open http://localhost:3000. No npm install or build is needed.
+If port 3000 is busy: npm run dev -- --port 3001
+Do not open index.html directly from disk.
+
+HOSTING: Upload the contents of dist to an HTTPS website root. Publish folder is dist; build command is none. Keep every assets/ and vendor/ file, including all seven hospital.part files. Open the HTTPS address in the Quest browser and enter VR. Localhost on the headset does not point to your PC.
+For a Node host: run npm start and use HTTPS at the host/proxy. The server accepts PORT. Static hosting uses the bundled audio; the optional /api/tts fallback exists only on the Node server and needs internet access.
+The exported files do not include the current hosting service's private sign-in gate; configure access on your chosen host if needed.
+
+LIVE LINK:
+https://chirayu-mri-r12-karan.vdcakaran.chatgpt.site
+
+Editable source: dist/*.js, dist/index.html, dist/style.css.
+Assets: dist/assets. Bundled Three.js: dist/vendor.
+Development checks are in tools/ and may require a separate test environment; they are not required for hosting.
+Automated checks cover the actual brain asset, table placement, rotation/zoom, slice worker failure, cleanup, voice fallback/cancellation, and existing VR display/render budget. Actual Quest clarity, frame rate and speaker playback must be verified in the headset.

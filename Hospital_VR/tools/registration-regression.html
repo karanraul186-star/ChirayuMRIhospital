@@ -1,0 +1,99 @@
+<!doctype html><html><head><meta charset="utf-8"><title>VR registration regression</title>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<style>body{font:18px Arial;background:#101d2b;color:#f5fafc;padding:28px}button{padding:14px}pre{white-space:pre-wrap}#receptionDialog{visibility:hidden}#fixture{position:absolute;left:-20000px}canvas.preview{width:700px;max-width:95%;display:block}</style></head><body>
+<h1>VR registration verification</h1><p>Real UI, validation, storage and Three.js raycasts. Simulated XR session, controllers and audio.</p>
+<button id="run">Run registration checks</button><pre id="result">Ready</pre><div id="previews"></div>
+<div id="fixture"><div class="bottom-actions"></div><div id="statusText"></div><div id="welcome"></div><div id="journeyStep"></div></div>
+<script type="module">
+import * as T from 'three';
+import {setupReception} from './reception.js?v=reception-auto-v9';
+import {paintCharacterUI,UI_TEXTURE_HEIGHT} from './character-ui.js?v=registration-v8';
+import {STORAGE_KEY} from './reception-state.js';
+import {stopSpeech} from './narrator.js?v=table-report-v7';
+const wait=(ms=30)=>new Promise(r=>setTimeout(r,ms));
+const result=document.getElementById('result');
+const check=(value,message)=>{if(!value)throw Error(message);result.textContent+='\nPASS '+message;};
+document.getElementById('run').onclick=async()=>{
+ document.getElementById('run').disabled=true;result.textContent='Running…';
+ const saved=sessionStorage.getItem(STORAGE_KEY),OriginalAudio=window.Audio;
+ let api,autoEnd=false;
+ window.Audio=class {play(){if(autoEnd)queueMicrotask(()=>{this.onplay?.();this.onended?.();});return Promise.resolve();}pause(){}};
+ try {
+ sessionStorage.removeItem(STORAGE_KEY);
+ const scene=new T.Scene(),hospital=new T.Group();scene.add(hospital);
+ const mesh=new T.Mesh(new T.BoxGeometry(.55,1.9,.31));mesh.name='Object_5001';mesh.position.set(-3.75,.95,6.18);hospital.add(mesh);
+ const camera=new T.PerspectiveCamera();camera.position.set(-3.75,1.25,8.15);scene.add(camera);scene.updateMatrixWorld(true);
+ const renderer={xr:{isPresenting:true},capabilities:{getMaxAnisotropy:()=>4}};
+ api=setupReception({scene,hospital,camera,renderer,unlock(){},startPC(){},clearKeys(){},getBoxes:()=>[],canStand:()=>true});
+ const panel=scene.getObjectByName('Character_Visit_Interface'),dialog=document.getElementById('receptionDialog');
+ const controllers=[new T.Object3D(),new T.Object3D()];
+ controllers.forEach((c,i)=>{c.position.copy(camera.position);c.position.x+=i?.18:-.18;c.position.y-=.3;scene.add(c);});
+ const measure=document.createElement('canvas');measure.width=1600;measure.height=UI_TEXTURE_HEIGHT;
+ let mode='choice',field='',hand=0;
+ function layout(){
+  const values={};for(const x of dialog.querySelectorAll('[data-field]'))values[x.dataset.field]=x.value;
+  return paintCharacterUI(measure.getContext('2d'),{mode,field,values,subtitle:dialog.querySelector('.receptionSubtitle')?.textContent.replace(/^[^:]+: /,'')||'',speaker:'Receptionist',busy:false,voiceOn:true,error:dialog.querySelector('.receptionError')?.textContent||''});
+ }
+ function aim(id,c){
+  const l=layout(),r=l.regions.find(r=>r.id===id);if(!r)throw Error('Missing control '+id);
+  panel.updateMatrixWorld(true);const uv=panel.geometry.attributes.uv;
+  const p=new T.Vector3((r.x+r.w/2)/1600-.5,((1-(r.y+r.h/2)/UI_TEXTURE_HEIGHT)-uv.getY(2))/(uv.getY(0)-uv.getY(2))-.5,0).applyMatrix4(panel.matrixWorld);
+  c.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),p.sub(c.position).normalize());c.updateMatrixWorld();
+  const hit=api.hit(c);if(!hit)throw Error('Unreachable '+id);return hit;
+ }
+ async function click(id){await wait(270);const c=controllers[hand++%2];aim(id,c);api.press(c);api.select(c);await wait();api.update(.01);return c;}
+ function input(key){return dialog.querySelector('[data-field="'+key+'"]').value;}
+ function snapshot(){const c=document.createElement('canvas');c.width=2048;c.height=Math.round(2048*panel.scale.y/panel.scale.x);c.className='preview';c.getContext('2d').drawImage(panel.material.map.image,0,0,2048,c.height,0,0,c.width,c.height);document.getElementById('previews').append(c);}
+ camera.position.set(0,1.25,10.6);camera.updateMatrixWorld();api.update(.01);
+ check(!api.isActive(),'No registration popup away from reception');
+ camera.position.set(-3.75,1.25,8.15);camera.updateMatrixWorld();api.update(.01);mode='registration';
+ check(api.isActive()&&dialog.querySelector('h2').textContent==='New patient registration','Approaching reception automatically opens the registration form');
+ api.close();api.update(.01);check(!api.isActive(),'Closing does not immediately reopen the form');
+ camera.position.set(0,1.25,10.6);camera.updateMatrixWorld();api.update(.01);
+ camera.position.set(-3.75,1.25,8.15);camera.updateMatrixWorld();api.update(.01);
+ check(api.isActive(),'Returning to reception automatically reopens an incomplete registration');
+ check(dialog.querySelector('form')&&panel.visible&&!dialog.open,'VR form opens while welcome narration is stalled');
+ await click('submit');
+ check(dialog.querySelector('.receptionError').textContent.includes('name'),'Empty submission displays validation');
+ await click('field:name');field='name';snapshot();
+ const stable=panel.position.clone();camera.rotation.y=.2;api.update(.01);
+ check(panel.position.equals(stable),'Keyboard remains anchored during head rotation');
+ await click('key:A');const c=await click('key:L');api.select(c);
+ check(input('name')==='AL','Both controllers type and duplicate release is ignored');
+ await click('key:E');await click('key:X');await click('key:SPACE');await click('key:Z');await click('key:DELETE');
+ check(input('name')==='ALEX ','Space and delete work');
+ await click('key:NEXT');field='age';await click('key:2');await click('key:2');
+ await click('key:NEXT');field='contact';
+ for(const digit of '123')await click('key:'+digit);
+ await click('key:NEXT');field='';await click('submit');
+ check(dialog.querySelector('.receptionError').textContent.includes('10 digits'),'Invalid phone retains details and shows error');
+ await click('field:contact');field='contact';await click('key:CLEAR');
+ for(const digit of '9876543210')await click('key:'+digit);
+ await click('key:NEXT');field='';snapshot();
+ await click('submit');
+ check(api.isComplete()&&!api.isActive()&&!panel.visible,'VR registration completes and closes with stalled audio');
+ check(api.getVisit().name==='ALEX'&&api.getVisit().age===22&&api.getVisit().contact==='9876543210','Validated data reaches the existing visit state');
+ check(JSON.parse(sessionStorage.getItem(STORAGE_KEY)).receptionComplete,'Completed visit persisted');
+ api.update(.01);check(!api.isActive(),'Completed registration stays closed near reception');
+ camera.position.set(3,1.25,9);camera.updateMatrixWorld();api.update(20);
+ check(api.getVisit().currentStage==='consultation','Waiting stage advances to consultation');
+ api.clearSession();camera.position.set(-3.75,1.65,8.15);camera.updateMatrixWorld();controllers.forEach(c=>{c.position.copy(camera.position);c.position.y-=.3;});
+ api.update(.01);mode='registration';await click('back');mode='choice';await click('appointment');mode='appointment';
+ await click('field:name');field='name';await click('key:CLEAR');await click('key:M');
+ await click('key:NEXT');field='contact';await click('key:CLEAR');
+ for(const digit of '9876543210')await click('key:'+digit);
+ renderer.xr.isPresenting=false;api.presentationChanged();
+ check(dialog.open&&!panel.visible&&input('name')==='M','Exit VR restores PC form and preserves input');
+ renderer.xr.isPresenting=true;api.presentationChanged();api.update(.01);
+ check(!dialog.open&&panel.visible,'Re-enter VR restores input panel');
+ await click('key:NEXT');field='';await click('submit');
+ check(api.getVisit().appointmentVerificationStatus&&api.isComplete(),'Appointment verification completes in standing VR');
+ api.clearSession();autoEnd=true;renderer.xr.isPresenting=false;api.presentationChanged();api.openNear();await wait();
+ const b=[...dialog.querySelectorAll('button')].find(b=>b.textContent==='I would like to register as a patient.');b.click();await wait();
+ for(const [key,value] of Object.entries({name:'PC TEST',age:'21',contact:'9876543210'})){const x=dialog.querySelector('[data-field="'+key+'"]');x.value=value;x.dispatchEvent(new Event('input'));}
+ dialog.querySelector('form').dispatchEvent(new Event('submit',{cancelable:true}));await wait(100);
+ check(api.isComplete()&&!api.isActive(),'Desktop registration still submits and closes');
+ result.textContent+='\nALL REGISTRATION CHECKS PASSED';
+ }catch(e){result.textContent+='\nFAIL '+e.stack;}finally{api?.close();stopSpeech();window.Audio=OriginalAudio;if(saved===null)sessionStorage.removeItem(STORAGE_KEY);else sessionStorage.setItem(STORAGE_KEY,saved);}
+};
+</script></body></html>

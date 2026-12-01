@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+import * as T from 'three';
+import {GLTFLoader} from '../dist/vendor/addons/loaders/GLTFLoader.js';
+const require=createRequire(import.meta.url),{createCanvas}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES+'/@napi-rs/canvas');
+globalThis.document={createElement:()=>createCanvas(1,1)};
+const {createBrainReport}=await import('../dist/brain-report.js');
+const bytes=fs.readFileSync(new URL('../dist/assets/brain-anatomy.glb',import.meta.url));
+const model=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(),renderer={xr:{isPresenting:false},localClippingEnabled:false};
+const table=new T.Mesh(new T.BoxGeometry(2,.8,2),new T.MeshBasicMaterial());table.name='MRI_Corner_Table';table.position.set(7,.4,-6);scene.add(table);
+const report=createBrainReport({scene,camera,renderer,loadModel:async()=>model,makeWorker:()=>{throw Error('Worker blocked');}});
+await report.ready;
+assert(report.state.loaded,report.state.error);assert(!report.state.loading);assert(report.state.batchCount>0);assert(report.state.isResting);
+assert(!scene.getObjectByName('MRI_Report_Desk_Brain'));
+assert.equal(report.root.position.x,7);assert(Math.abs(report.root.position.y-1.38)<1e-6);assert(report.root.position.z< -5);
+report.rotate(.3,0);report.zoom(1.1);report.update(.016,1);assert(report.brain.visible,'Table brain stays visible from the control room');
+
+report.close();assert.equal(scene.children.length,1);assert.equal(renderer.localClippingEnabled,false);
+console.log('PASS: real brain asset, '+report.parts.length+' structures, table-only brain, rotation/zoom, worker failure recovery, resource cleanup.');

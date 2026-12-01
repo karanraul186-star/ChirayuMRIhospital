@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+let spoken=null;const audio=[];
+globalThis.Audio=class{constructor(url){this.url=url;audio.push(this);}play(){this.onplay?.();return Promise.resolve();}pause(){this.paused=true;}};
+globalThis.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+const voices=[{name:'Microsoft Zira',lang:'en-US'},{name:'Microsoft David',lang:'en-US'},{name:'Microsoft Ryan Online (Natural)',lang:'en-GB'}];
+globalThis.speechSynthesis={getVoices:()=>voices,cancel(){},speak(u){spoken=u;u.onstart?.();}};
+const {speakText,stopSpeech,selectVoice}=await import('../dist/narrator.js');
+assert.equal(selectVoice('Doctor'),voices[2]);
+let p=speakText('Doctor test',{role:'Doctor'});assert.equal(spoken.voice,voices[2]);assert.equal(spoken.pitch,1);assert.equal(audio.length,0);spoken.onend();await p;
+p=speakText('Error test',{role:'Doctor'});spoken.onerror();assert.equal(audio.length,1);audio.at(-1).onended();await p;
+p=speakText('Cancel test',{role:'Doctor'});const stale=spoken.onend;stopSpeech();await p;stale();
+voices.splice(1);p=speakText('No male voice',{role:'Doctor'});assert.equal(audio.length,2);audio.at(-1).onended();await p;
+console.log('PASS: natural male preference, original pitch, synthesis error fallback, cancellation, bundled fallback without a male voice.');
